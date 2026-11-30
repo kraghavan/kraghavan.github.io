@@ -16,7 +16,7 @@ excerpt: >
   Here's what happened, including the predictions I got wrong.
 ---
 
-On 2026-11-10, NVIDIA announced two open-source projects in public preview under Apache 2.0: **NVKE** (NVIDIA Kubernetes Engine) and **NVKR** (NVIDIA Kubernetes Recipes). The coverage since then has mostly been announcement recaps. I couldn't find anyone who had actually run it and published what happened. So I did.
+On 2026-11-10, NVIDIA announced two open-source projects in public preview under Apache 2.0: **NVKE** (NVIDIA Kubernetes Engine) and **NVKR** (NVIDIA Kubernetes Recipes). Most of the coverage since then has been announcement recaps. The one hands-on account I found is Rafay's [Unboxing NVKE](https://rafay.co/ai-and-cloud-native-blog/rafay-is-bringing-nvidia-kubernetes-engine-nvke-into-its-kubernetes-as-a-service-k8s-offering), published the day before the announcement (Rafay is integrating NVKE into its product): a single run of the same local quickstart, with timings and a node-pool scale-up. I wanted something different: repeated runs, the day-2 API tested against what the docs promise, NVKR's build checked for reproducibility, and predictions written down before I started, so I could be held to them.
 
 > **Preview disclaimer.** NVIDIA's own docs say: *"NVKE is available as a preview. APIs, configuration and behavior can change between releases, and we do not recommend NVKE for production workloads."* Everything below is about a preview build at a pinned commit, and may not hold for later releases.
 
@@ -150,6 +150,8 @@ These are wall-clock times on one VM, for one mock cluster (one control-plane no
 
 The row I find most interesting is **create → `Provisioned`: 226, 221, 221 s.** NVKE's own provisioning time barely moved between runs. The whole cold/warm gap came from setup (image pulls and builds), not from NVKE.
 
+As a sanity check, [Rafay's single run](https://rafay.co/ai-and-cloud-native-blog/rafay-is-bringing-nvidia-kubernetes-engine-nvke-into-its-kubernetes-as-a-service-k8s-offering) reports about 21 minutes from a fresh VM to a `Ready` cluster with two workers, including one-time image builds, and about three minutes to `Provisioned` for a second cluster once caches were warm. That's the same ballpark as my 221 s, on a different VM (16 GB RAM) with a different worker count, so I'd read it as "consistent" rather than as a comparison.
+
 ### What broke: a host firewall, not NVKE
 
 Run 1 stalled at the Tilt stage. The `capnico-credentials` Tilt resource probes mock-NICo from a pod inside the kind cluster at `http://172.18.0.1:18080/healthz`. The probe timed out after 10 s, Tilt marked the resource failed, and `nvke-controller` sat in `waiting-for-dep`.
@@ -165,7 +167,7 @@ tilt trigger capnico-credentials
 
 The controller went green 46 seconds later. Runs 2 and 3 needed no fixes.
 
-To be clear: **this is an environment issue, not an NVKE bug.** The quickstart's prerequisites cover free ports, the `tpm_vtpm_proxy` kernel module, inotify limits and outbound internet access, but they don't mention host firewalls. If your cloud image ships a default-deny firewall, you'll probably hit the same thing. A one-line note in the prerequisites would save the next person some time.
+To be clear: **this is an environment issue, not an NVKE bug.** The quickstart's prerequisites cover free ports, the `tpm_vtpm_proxy` kernel module, inotify limits and outbound internet access, but they don't mention host firewalls. If your cloud image ships a default-deny firewall, you'll probably hit the same thing. Rafay's write-up hints at it too: its setup adds firewall rules accepting traffic from the Docker bridges (`docker0`, `br-+`) up front, without calling it out as a problem. A one-line note in the quickstart's prerequisites would save the next person some time.
 
 ### Smaller things worth knowing
 
@@ -452,6 +454,8 @@ results, especially a different first-run failure, I'd like to hear about it.
 **Measured by me, this session:** every timing, status code, error message,
 digest and verdict above. Vultr `vx1-g-8c-32g`, NVKE `9b78436`, NVKR
 `30c7e9e`, `quickstart-local` with mock-NICo, 2026-11-29/30.
+
+**Other hands-on account, cited not reproduced:** [Rafay, Unboxing NVKE](https://rafay.co/ai-and-cloud-native-blog/rafay-is-bringing-nvidia-kubernetes-engine-nvke-into-its-kubernetes-as-a-service-k8s-offering) (vendor post, 2026-11-09), single run of the same quickstart.
 
 **Quoted from NVIDIA, not reproduced:** the preview disclaimer, the
 documented 100 s drain rule, the auto-mode and node-pool behaviour I tested
