@@ -126,7 +126,7 @@ To be clear: **this is an environment issue, not an NVKE bug.** The quickstart's
 
 **Every testable E2 prediction passed.** The interesting part is the detail.
 
-### Validation: 400s that name the field
+### Validation: 400s that name the field (P1.3b)
 
 Each invalid spec was a renamed copy of the working example, so no error could come from a name clash. My prediction listed four invalid cases; I tested the VIP one twice (inside the pod CIDR and inside the service CIDR), which makes five. All five returned 400, and the cluster count was 1 before and after. These are the messages verbatim:
 
@@ -142,7 +142,7 @@ These are good error messages. Each one names the field and the conflicting valu
 
 One small thing I noticed in the last message: the API docs describe the requirement as a /24 per desired node plus surge, but the message counts "plus 1 surge/headroom" for a spec that didn't set any surge. (The "4 desired nodes" is 3 workers plus the control-plane node.) So the check seems to reserve one block of headroom regardless. That's a reasonable choice, but the docs could say so.
 
-### Concurrent updates: 409 that names the operation
+### Concurrent updates: 409 that names the operation (P1.3)
 
 I patched `enableEtcdEncryption: true` (200, status `Updating`), then immediately patched `enableCPNodeRecycling: true`:
 
@@ -153,7 +153,7 @@ cluster update rejected: etcd_encryption in progress since 2026-11-29T23:57:54Z 
 
 This is the response you'd hope for. It tells you *which* operation holds the lock and since when.
 
-### PodDisruptionBudget drain: the 100-second rule, measured at 99
+### PodDisruptionBudget drain: the 100-second rule, measured at 99 (P1.4)
 
 The node-pool docs say NVKE deletes all pods on the node with no grace period if *"a pod that NVKE must evict is still on the node 100 seconds after the evictions start."* To check this, I put a pod behind a PDB that can't be satisfied (`minAvailable: 1`, one replica) and then deleted its node:
 
@@ -196,9 +196,9 @@ If you run workloads with strict PDBs on NVKE, this is the behaviour to plan aro
 
 The CycloneDX SBOMs list 168 components for the controller, 94 for `nvkectl` and 1 for the chart.
 
-### Why the controller image differs
+### Why the controller image differs (P1.6)
 
-I went through the image layer by layer. The first 13 layers (the base image) are identical. The last 5 differ, at the same sizes (one is 4,336 vs 4,337 bytes). Every layer that differs carries **build-time timestamps on the directories it creates** (`usr/local/bin/`, `opt/spiffe/bin/`, `licenses/`, `profiles/`) and on the `controller` binary itself (for example, `00:17:57` in A vs `00:21:57` in B). The files inside those directories are clamped to `1970-01-01`, and the image config's `created` field is pinned to the same value in both builds.
+I went through the image layer by layer. The first 13 layers (the base image) are identical. The last 5 differ, at the same sizes (one is 4,336 vs 4,337 bytes). Every layer that differs carries **build-time timestamps on the directories it creates** (`usr/local/bin/`, `opt/spiffe/bin/`, `licenses/`, `profiles/`); for example, `licenses/` is `00:17:57` in A and `00:21:57` in B. The `controller` binary also keeps its build-time mtime (`00:17:54` in A). Every other file in those five layers is clamped to `1970-01-01` (I listed them in build A), and the image config's `created` field is pinned to the same value in both builds.
 
 The extracted `controller` binary is **byte-identical** across the two builds, as are the `LICENSE`/`NOTICE` files in the smallest differing layer. So the payloads I compared reproduce, and the digest difference traces to archive metadata, principally directory timestamps. I didn't compare every file in every layer, so this isn't proof that the whole image is identical apart from timestamps. The image-bound chart differs as a knock-on effect, because it embeds the image digest.
 
@@ -209,7 +209,7 @@ The extracted `controller` binary is **byte-identical** across the two builds, a
 
 **This is an observation, not a defect.** NVKR doesn't claim reproducible builds. Its README says: *"Supported verification does not establish exact-byte reproduction."* For anyone who does want bit-for-bit images, the usual fix for this pattern is BuildKit's `rewrite-timestamp=true` with `SOURCE_DATE_EPOCH`. I haven't tested that here.
 
-The local build output is also **unsigned**, as documented. There were 3 observed outputs, none of them a signature, and no signing fields in `lifecycle.json`. `sign/release` appears only in the printed graph of the hosted pipeline. My script flagged 12 "signature-like" filenames, but on inspection they were NVKE source files with "attestation" in their names (TPM tests, a DB migration), not signatures.
+The local build output is also **unsigned**, as documented (P1.6b). There were 3 observed outputs, none of them a signature, and no signing fields in `lifecycle.json`. `sign/release` appears only in the printed graph of the hosted pipeline. My script flagged 12 "signature-like" filenames, but on inspection they were NVKE source files with "attestation" in their names (TPM tests, a DB migration), not signatures.
 
 ---
 
@@ -217,9 +217,9 @@ The local build output is also **unsigned**, as documented. There were 3 observe
 
 | | Pass | Miss | Not testable |
 |---|---|---|---|
-| E1 | P1.1, P1.2 (caveat), P1.8 (caveat) | P1.1b, P1.2b | |
-| E2 | P1.3, P1.3b, P1.4, P1.5, P1.5b, P1.5c (half tested), P1.5d | | P1.3c |
-| E3 | P1.6 (narrowly), P1.6b | | |
+| E1 | P1.1 `Provisioned` before `Ready`<br>P1.2 first run needs a fix (caveat)<br>P1.8 cold ≥ 2× warm (caveat) | P1.1b gap ≥ 2 min<br>P1.2b cause is tool versions | |
+| E2 | P1.3 409 on concurrent PATCH<br>P1.3b 400 on invalid specs<br>P1.4 PDB pod force-deleted ~100 s<br>P1.5 auto mode marks, never acts<br>P1.5b removed label not re-applied<br>P1.5c running nodes not removed (half tested)<br>P1.5d `patch nodepool` limits | | P1.3c unknown release |
+| E3 | P1.6 image digests differ (narrowly)<br>P1.6b local build unsigned | | |
 | **Total** | **12** | **2** | **1** |
 
 These score my predictions, not NVKE: a miss means my mental model was wrong, not that the platform failed. That's 12 passes, but several of them come with caveats, and I'd rather spell those out than let the number do the talking. If you count P1.8 as inconclusive instead (see below), the tally is 11 pass, 2 miss, 1 inconclusive, 1 not testable.
