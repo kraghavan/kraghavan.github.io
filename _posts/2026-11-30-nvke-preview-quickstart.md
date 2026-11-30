@@ -102,7 +102,7 @@ tilt trigger capnico-credentials
 
 The controller went green 46 seconds later. Runs 2 and 3 needed no fixes.
 
-That rule is broader than it needs to be, and I should be precise about it. `172.16.0.0/12` is the whole 172.16–172.31 private range, not just the Docker and kind bridges, and it opens every port. It exposes nothing to the public internet, but on a cloud VM attached to a private network it would also admit other hosts in that range. A tighter rule would allow only the kind network (`172.18.0.0/16` here; the probe's gateway was `172.18.0.1`) on mock-NICo's port, for example `ufw allow in from 172.18.0.0/16 to any port 18080 proto tcp`. **I didn't test that narrower rule**, and other host-side services in the quickstart (the BGP peer, the registry mirrors) may need their own rules, so check `docker network inspect kind` and the quickstart's port list before relying on it.
+That rule is broader than it needs to be, and I should be precise about it. `172.16.0.0/12` is the whole 172.16–172.31 private range, not just the Docker and kind bridges, and it opens every port. It exposes nothing to the public internet, but on a cloud VM attached to a private network it would also admit other hosts in that range. A tighter rule would allow only the kind network (probably kind's default `172.18.0.0/16`, given the probe went to the gateway `172.18.0.1`; I didn't record the subnet) on mock-NICo's port, for example `ufw allow in from 172.18.0.0/16 to any port 18080 proto tcp`. **I didn't test that narrower rule**, and other host-side services in the quickstart (the BGP peer, the registry mirrors) may need their own rules, so check `docker network inspect kind` and the quickstart's port list before relying on it.
 
 To be clear: **this is an environment issue, not an NVKE bug.** The quickstart's prerequisites cover free ports, the `tpm_vtpm_proxy` kernel module, inotify limits and outbound internet access, but they don't mention host firewalls. If your cloud image ships a default-deny firewall, you'll probably hit the same thing. Rafay's write-up hints at it too: its setup adds firewall rules accepting traffic from the Docker bridges (`docker0`, `br-+`) up front, without calling it out as a problem. A one-line note in the quickstart's prerequisites would save the next person some time.
 
@@ -222,7 +222,7 @@ The local build output is also **unsigned**, as documented. There were 3 observe
 | E3 | P1.6 (narrowly), P1.6b | | |
 | **Total** | **12** | **2** | **1** |
 
-That's 12 passes, but several of them come with caveats, and I'd rather spell those out than let the number do the talking. If you count P1.8 as inconclusive instead (see below), the tally is 11 pass, 2 miss, 1 inconclusive, 1 not testable.
+These score my predictions, not NVKE: a miss means my mental model was wrong, not that the platform failed. That's 12 passes, but several of them come with caveats, and I'd rather spell those out than let the number do the talking. If you count P1.8 as inconclusive instead (see below), the tally is 11 pass, 2 miss, 1 inconclusive, 1 not testable.
 
 **The two misses:**
 
@@ -262,6 +262,19 @@ These weren't pre-registered, so treat them as notes rather than results.
 
 ---
 
+## What These Results Mean for an Operator
+
+If you're evaluating NVKE to run a managed GPU Kubernetes service, this is what I'd take from the runs above. Each point is scoped to what I measured or to what the docs say at the pinned commit.
+
+1. **Budget setup separately from provisioning.** Cold start was dominated by image pulls, builds and (in run 1) the firewall stall. Once those were warm, create → `Provisioned` was 221–226 s in every run. If you're timing NVKE, time those two things separately.
+2. **The disruption contract is finite.** A PodDisruptionBudget that can never be satisfied does not block a node deletion forever: the pod was force-deleted 99 s after cordon, against a documented 100 s. If you run NVKE for tenants, that window is part of what you're promising them, and it belongs in your maintenance policy, not just in the code.
+3. **Auto mode marks; something else has to act.** Outdated nodes got the `NeedsRecycle` condition within 10 s and were then left alone for 15 minutes, as documented. You need a process or a break-fix system (NVSentinel, or your own) that watches that condition and replaces nodes.
+4. **Some control-plane changes may wait for a human.** In one unplanned observation, an etcd-encryption rollout on a single-control-plane cluster with recycling off sat in `Updating` for over 10 minutes; the docs say such replacements "wait for you". I didn't test this further, but it's worth knowing before you put security changes into a maintenance window.
+5. **Artifact identity isn't binary identity.** Two clean NVKR builds produced the same `nvkectl` and the same controller binary, but different controller image digests. If your promotion or verification policy pins image digests, a local rebuild won't match; that's what the hosted pipeline's signed releases are for (not tested here).
+6. **The management plane is its own dependency.** It's a Kubernetes cluster that provisions and operates the others. At the pinned commit, NVIDIA's preview-status page says it doesn't manage itself (no self-upgrade, scaling or node replacement), and that there's no management-plane upgrade procedure and no backup or restore procedure; the advice is to keep the bootstrap kubeconfig and etcd encryption key in secure storage. In the quickstart it's a single kind cluster, so I didn't test its availability or recovery at all. That deserves its own evaluation, separate from workload-cluster behaviour.
+
+---
+
 ## What Mock-NICo Cannot Tell You
 
 This is the most important section for scoping everything above. The mock path tested the management plane's API, its validation and its orchestration logic against simulated machines. It did not test:
@@ -276,6 +289,16 @@ This is the most important section for scoping everything above. The mock path t
 - **Performance, scale, or production readiness.** This was one VM and one tiny mock cluster, running a preview that NVIDIA explicitly says not to use in production.
 
 So read the results as "the preview's API and orchestration logic behaved as documented on the mock path", not as "NVKE works on GPU clusters".
+
+---
+
+## Final Assessment
+
+NVKE's local preview is a good way to evaluate its management-plane API, validation and workload-cluster orchestration without GPU hardware. Across three runs the quickstart was repeatable once a host-firewall issue (environmental, not NVKE's) was fixed, and every day-2 behaviour I tested matched the documentation wherever the docs make a claim (two details, the pod-CIDR headroom and an accepted version downgrade, go beyond what the docs say).
+
+The interesting findings are in the operational details: a finite PDB window, auto mode that marks but never acts, a control-plane change that waited for a human, and image digests that differ even when the binaries don't. None of that says anything about real bare-metal provisioning, attestation, networking or GPU workloads, and NVIDIA itself says the preview isn't for production.
+
+My conclusion: NVKE is worth evaluating as a management-plane architecture, and the preview behaves the way its docs say it does. Before anyone builds a production service on it, the questions that matter most are the ones this setup can't answer, starting with how the management plane itself is upgraded and recovered.
 
 ---
 
