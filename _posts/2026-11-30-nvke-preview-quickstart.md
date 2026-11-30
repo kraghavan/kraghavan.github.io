@@ -322,18 +322,20 @@ Create a flat technical comparison diagram on a dark navy background (#0d1117) w
 subtle dot grid. Monospace labels, light gray/white text. No cartoons, no people,
 no 3D, no shadows.
 
-Two vertical stacks of 18 thin horizontal layer bars side by side, labeled at the top
-"build A" and "build B". Between them, a narrow column of comparison symbols.
-Layers 1-13 (bottom, labeled "base image"): exactly 13 identical gray bars in each
-stack, numbered 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 with no number skipped,
-with a green (#3fb950) "=" between each pair.
-Layers 14-18 (top): amber (#f0b429) outlined bars in both stacks with an amber "≠"
-between each pair. Label them from bottom (layer 14) to top (layer 18) with the
+Two vertical columns side by side, labeled at the top "build A" and "build B".
+Between them, a narrow column of comparison symbols.
+BOTTOM of each column: ONE single tall solid gray block (not individual bars),
+labeled inside in large text "layers 1-13" and below it "base image". Between the
+two gray blocks, one large green (#3fb950) "=" and the word "identical".
+Do not draw or number individual base layers.
+TOP of each column, stacked above the gray block: exactly five amber (#f0b429)
+outlined bars, with an amber "≠" between each pair. Label them from bottom (layer 14) to top (layer 18) with the
 directory each creates: "usr/local/bin/ + controller", "opt/spiffe/bin/", "profiles/",
 "licenses/", "licenses/".
 Next to the "usr/local/bin/ + controller" pair (layer 14) only, a one-line green
 callout: "controller binary sha256: identical".
-Next to the layer 17 "licenses/" pair only (not a bracket over several layers), an
+To the right of build B's layer 17 "licenses/" bar, with a thin amber leader line,
+placed in empty space so that it does not overlap any bar or any layer number, an
 amber callout with two lines:
   "dir mtime = build time: 00:17:57 (A) vs 00:21:57 (B)"
   "LICENSE, NOTICE inside: identical; layer 4,336 vs 4,337 bytes"
