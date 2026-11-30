@@ -22,7 +22,7 @@ On 2026-11-10, NVIDIA announced two open-source projects in public preview under
 
 **One thing up front: there are no GPUs in this post.** I used NVKE's `quickstart-local` path, which replaces NVIDIA Infra Controller (NICo) with **mock-NICo**, a simulator that answers the NICo API and starts each workload-cluster "node" as a Docker container. That makes NVKE something you can evaluate on one Linux machine with no GPU hardware and no NVIDIA account. It also means that nothing here tells you anything about real hardware, GPUs, real NICo, performance, scale, or production behaviour. I'll come back to exactly what the mock path *can't* tell you near the end.
 
-What it can tell you: whether the documented quickstart works as written, how the management plane's API behaves on day 2, and whether NVKR's local build does what its docs say. I wrote down 15 predictions before the first run, committed them, and never edited them. The results: **12 pass, 2 miss, 1 not testable.** The misses are below too.
+What it can tell you: whether the documented quickstart works as written, how the management plane's API behaves on day 2, and whether NVKR's local build does what its docs say. I wrote down 15 predictions before the first run, committed them, and never edited them. The results: **12 pass, 2 miss, 1 not testable**, with one of those passes on shaky ground (more in the scorecard). The misses are below too.
 
 All scripts, run data and the full results are in [gpu-labs/nvke-preview-quickstart](https://github.com/kraghavan/gpu-labs/tree/main/nvke-preview-quickstart).
 
@@ -215,7 +215,7 @@ Legend at bottom in monospace. Title at top: "E1 — quickstart-local wall clock
 
 ### Validation: 400s that name the field
 
-Each invalid spec was a renamed copy of the working example, so no error could come from a name clash. All five returned 400, and the cluster count was 1 before and after. These are the messages verbatim:
+Each invalid spec was a renamed copy of the working example, so no error could come from a name clash. My prediction listed four invalid cases; I tested the VIP one twice (inside the pod CIDR and inside the service CIDR), which makes five. All five returned 400, and the cluster count was 1 before and after. These are the messages verbatim:
 
 | Spec | HTTP | Message |
 |---|---|---|
@@ -286,7 +286,7 @@ Title at top: "E2 — PodDisruptionBudget drain: documented 100 s, measured 99 s
 | ID | Test | Result |
 |---|---|---|
 | P1.5d | `nvkectl patch nodepool` accepts only `desiredNodeCount` | **Pass.** `maxSurge`, `recycleBudget`, `kubernetesVersion` all rejected with `validating patch: json: unknown field …`. The CLI rejects these before sending any request. |
-| P1.5 | Auto mode marks nodes but never drains or deletes them | **Pass.** With `recycleBudget: 1` and pool `kubernetesVersion: 1.36.3` (both 200), the node got `markedForRecycling=True` and the condition `nvke.nvidia.com/NeedsRecycle=True` within 10 s. It was the same node, not cordoned and not deleted, 15 min later. |
+| P1.5 | Auto mode marks nodes but never drains or deletes them | **Pass.** With `recycleBudget: 1` and pool `kubernetesVersion: 1.36.3` (both 200), the node got `markedForRecycling=True` and the condition `nvke.nvidia.com/NeedsRecycle=True` within 10 s. It was the same node, not cordoned and not deleted, 15 min later. Setting the pool to 1.36.3 was deliberate, to make the 1.36.4 node outdated. Note that the API accepted a pool version *below* both the node's and the control plane's. |
 | P1.5b | A hand-removed node label is not re-applied | **Pass.** I removed `tier=compute` at 23:32:48; it was still absent at 23:42:53. |
 | P1.5c | Lowering `desiredNodeCount` removes only pending nodes | **Pass, but only half tested.** Scaling 1→2 brought up a second worker (`Ready` in 55 s). Scaling back to 1 left both workers in place 300 s later, so running nodes are not removed. I could *not* test the other half, that pending nodes *are* removed, because mock nodes become `Ready` too fast to catch one pending. |
 | P1.3c | An unknown release name is accepted, then fails later | **Not testable.** The mock-NICo spec passes machine templates through `infra` and has no `release` field. |
@@ -366,7 +366,7 @@ The local build output is also **unsigned**, as documented. There were 3 observe
 | E3 | P1.6 (narrowly), P1.6b | | |
 | **Total** | **12** | **2** | **1** |
 
-That's 12 passes, but several of them come with caveats, and I'd rather spell those out than let the number do the talking.
+That's 12 passes, but several of them come with caveats, and I'd rather spell those out than let the number do the talking. If you count P1.8 as inconclusive instead (see below), the tally is 11 pass, 2 miss, 1 inconclusive, 1 not testable.
 
 **The two misses:**
 
