@@ -49,7 +49,7 @@ Layout: two large rounded rectangles side by side.
 LEFT box, labeled "MANAGEMENT CLUSTER" (teal #2dd4bf outline). Inside, stacked:
   - "NVKE management plane" (teal fill, prominent) with small sub-labels
     "REST API", "nvkectl", "reconcilers"
-  - "CAPNICo (Cluster API provider)" (blue #58a6ff)
+  - "CAPNICo (Cluster API provider)" (blue #58a6ff). No other text in this box.
 RIGHT box, labeled "WORKLOAD CLUSTER (one of many)" (blue outline). Inside:
   - "control plane + etcd (per cluster)" (blue)
   - a row of three "node / nvke-agent" boxes (blue)
@@ -103,12 +103,13 @@ Outer frame: a large rectangle labeled "Vultr VM — Ubuntu 24.04, 8 vCPU, 32 GB
 
 Inside the VM, left side: a box "kind management cluster" (teal #2dd4bf outline)
 containing small boxes "nvke-controller", "capnico-provider", and a pod labeled
-"capnico-credentials probe".
+exactly "capnico-credentials probe" (no prefix, no other words).
 Above it: a small box "Tilt (web UI :10350)" (blue #58a6ff) with thin lines into
 the kind cluster.
 Inside the VM, center: a box "mock-NICo (nico-sim) on host :18080" (amber outline).
-Inside the VM, right side: three small boxes labeled "node container" grouped under
-"workload cluster my-cluster (Docker containers)" (blue outline).
+Inside the VM, right side: two small boxes labeled "control-plane node" and
+"worker node", grouped under "workload cluster my-cluster (Docker containers)"
+(blue outline).
 Bottom right: small box "local BGP peer — routes VIP 172.31.2.1" (green #3fb950).
 
 Arrows:
@@ -261,11 +262,12 @@ subtle dot grid. Monospace labels, light gray/white text. No cartoons, no people
 no 3D, no shadows.
 
 A single horizontal axis labeled "seconds after DELETE /api/nodes/<id>", ticks at
-0, 20, 40, 60, 80, 100, 120.
+0, 20, 40, 60, 80, 100, 120, and every tick has its number written under it.
 Markers on the axis:
 - t=0: blue (#58a6ff) diamond, label "DELETE -> HTTP 202"
 - t=4: teal (#2dd4bf) diamond, label "node cordoned"
-- t=103: green (#3fb950) diamond, label "PDB-protected pod force-deleted"
+- t=103: green (#3fb950) diamond, label "PDB-protected pod force-deleted" written
+  ONCE, above the axis only. Do not repeat any label anywhere.
 A teal bracket spanning t=4 to t=103, labeled "99 s (±2 s polling)".
 A thin amber (#f0b429) dashed vertical line at t=104 (4 s + 100 s), labeled
 "documented rule: 100 s after evictions start".
@@ -322,17 +324,23 @@ no 3D, no shadows.
 
 Two vertical stacks of 18 thin horizontal layer bars side by side, labeled at the top
 "build A" and "build B". Between them, a narrow column of comparison symbols.
-Layers 1-13 (bottom, labeled "base image"): identical gray bars in both stacks, with a
-green (#3fb950) "=" between each pair.
+Layers 1-13 (bottom, labeled "base image"): exactly 13 identical gray bars in each
+stack, numbered 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 with no number skipped,
+with a green (#3fb950) "=" between each pair.
 Layers 14-18 (top): amber (#f0b429) outlined bars in both stacks with an amber "≠"
 between each pair. Label them from bottom (layer 14) to top (layer 18) with the
 directory each creates: "usr/local/bin/ + controller", "opt/spiffe/bin/", "profiles/",
 "licenses/", "licenses/".
-Next to the "usr/local/bin/ + controller" pair, a callout with two lines:
-  "dir mtime: 00:17:57 (A) vs 00:21:57 (B)"   (amber)
-  "controller binary sha256: identical"        (green)
-Next to one "licenses/" pair: "LICENSE, NOTICE: identical; size 4,336 vs 4,337 bytes".
-To the right of the stacks, a small arrow chain in amber:
+Next to the "usr/local/bin/ + controller" pair (layer 14) only, a one-line green
+callout: "controller binary sha256: identical".
+Next to the layer 17 "licenses/" pair only (not a bracket over several layers), an
+amber callout with two lines:
+  "dir mtime = build time: 00:17:57 (A) vs 00:21:57 (B)"
+  "LICENSE, NOTICE inside: identical; layer 4,336 vs 4,337 bytes"
+A small gray note under the five amber layers: "every amber layer: directories
+stamped with build time, files clamped to 1970-01-01".
+To the right of the stacks, a simple vertical chain of three amber labels joined by
+single straight downward arrows (one arrow between each, no diagonal arrows):
 "layer digest ≠" -> "image digest ≠" -> "image-bound chart digest ≠".
 Below everything, a green row: "nvkectl binary: identical", "source chart .tgz: identical".
 Title at top: "E3 — two clean NVKR builds: what actually differs".
