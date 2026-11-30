@@ -36,36 +36,6 @@ All scripts, run data and the full results are in [gpu-labs/nvke-preview-quickst
 
 **NVKR builds things.** It builds node images and NVKE components from pinned inputs, and owns their build and release evidence. NVKE deploys those artifacts but has no runtime dependency on NVKR.
 
-<!-- ============================================================
-GEMINI IMAGE PROMPT — generate this diagram and save to:
-/assets/images/llm-infrastructure/nvke-preview-quickstart-layer-stack.jpeg
-
-PROMPT:
-Create a flat technical architecture diagram on a dark navy background (#0d1117)
-with a subtle dot grid. All labels in a monospace font, light gray/white text.
-No cartoons, no people, no 3D, no gradients beyond very subtle glows.
-
-Layout: two large rounded rectangles side by side.
-LEFT box, labeled "MANAGEMENT CLUSTER" (teal #2dd4bf outline). Inside, stacked:
-  - "NVKE management plane" (teal fill, prominent) with small sub-labels
-    "REST API", "nvkectl", "reconcilers"
-  - "CAPNICo (Cluster API provider)" (blue #58a6ff). No other text in this box.
-RIGHT box, labeled "WORKLOAD CLUSTER (one of many)" (blue outline). Inside:
-  - "control plane + etcd (per cluster)" (blue)
-  - a row of three "node / nvke-agent" boxes (blue)
-  - a thin optional band labeled "AICR — accelerated runtime (optional)" (green #3fb950)
-  - a thin optional band labeled "NVSentinel — GPU fault detection" (green)
-BOTTOM, spanning full width: a bar labeled "NICo — provisions bare-metal GPU machines"
-  (amber #f0b429 outline). Arrow from CAPNICo down to NICo, arrow from NICo up to
-  the workload nodes.
-FAR LEFT, separate small box: "NVKR — builds node images + components from pinned
-  inputs" (gray outline), dashed arrow labeled "artifacts" into the management cluster
-  and the node boxes. Small note: "no runtime dependency".
-OVERLAY: an amber dashed callout over the NICo bar and the node boxes reading
-  "quickstart-local: mock-NICo simulator, nodes = Docker containers, no GPUs".
-Footer caption in small monospace: "NVKE is a management plane, not a GPU operator".
-============================================================ -->
-
 <figure style="max-width:900px;margin:2rem auto;text-align:center;">
   <img src="/assets/images/llm-infrastructure/nvke-preview-quickstart-layer-stack.jpeg" alt="NVKE architecture layers: NVKE management plane and CAPNICo in the management cluster, workload clusters with their own control plane and nodes, NICo provisioning bare-metal machines underneath, NVKR building artifacts, AICR and NVSentinel as separate projects; mock-NICo replaces NICo in quickstart-local" style="width:100%;">
   <figcaption style="font-size:0.9rem;color:#888;">A management plane, not a GPU operator.</figcaption>
@@ -87,41 +57,6 @@ Footer caption in small monospace: "NVKE is a management plane, not a GPU operat
 One environment oddity before the NVKE part even started: after I used Vultr's console *Change OS* to switch to 24.04, the console reported 24.04 but the VM still booted 22.04 (the cloud-init log said `26.1-0ubuntu1~22.04.1`). I can't tell whether the reinstall never ran or something else happened, so I upgraded in place.
 
 Each experiment is a script. The quickstart script follows the docs step by step, times each stage, and **stops at the first failure without auto-fixing anything**. Any manual fix goes into a `fixes.tsv` log so it can be counted.
-
-<!-- ============================================================
-GEMINI IMAGE PROMPT — generate this diagram and save to:
-/assets/images/llm-infrastructure/nvke-preview-quickstart-topology.jpeg
-
-PROMPT:
-Create a flat technical network topology diagram on a dark navy background (#0d1117)
-with a subtle dot grid. Monospace labels, light gray/white text. No cartoons, no
-people, no 3D.
-
-Outer frame: a large rectangle labeled "Vultr VM — Ubuntu 24.04, 8 vCPU, 32 GB"
-(gray outline). Along its top edge, a thin amber (#f0b429) bar labeled
-"ufw: Default deny (incoming), allow 22/tcp".
-
-Inside the VM, left side: a box "kind management cluster" (teal #2dd4bf outline)
-containing small boxes "nvke-controller", "capnico-provider", and a pod labeled
-exactly "capnico-credentials probe" (no prefix, no other words).
-Above it: a small box "Tilt (web UI :10350)" (blue #58a6ff) with thin lines into
-the kind cluster.
-Inside the VM, center: a box "mock-NICo (nico-sim) on host :18080" (amber outline).
-Inside the VM, right side: two small boxes labeled "control-plane node" and
-"worker node", grouped under "workload cluster my-cluster (Docker containers)"
-(blue outline).
-Bottom right: small box "local BGP peer — routes VIP 172.31.2.1" (green #3fb950).
-
-Arrows:
-- From "capnico-credentials probe" to "mock-NICo :18080", labeled
-  "http://172.18.0.1:18080/healthz". Mark this arrow with a red-amber X where it
-  crosses the ufw bar, label "dropped silently (run 1)".
-- A second, green arrow on the same path labeled
-  "after: ufw allow in from 172.16.0.0/12".
-- From mock-NICo to the node containers, labeled "starts nodes".
-- From BGP peer to the workload cluster, labeled "control-plane VIP".
-Footer caption in small monospace: "quickstart-local topology — no GPUs, no real NICo".
-============================================================ -->
 
 <figure style="max-width:900px;margin:2rem auto;text-align:center;">
   <img src="/assets/images/llm-infrastructure/nvke-preview-quickstart-topology.jpeg" alt="quickstart-local topology on one VM: kind management cluster with nvke-controller and CAPNICo, Tilt, mock-NICo on the host at port 18080, workload node containers, and a local BGP peer; the host ufw firewall drops the probe from the kind pod to mock-NICo until a rule allows 172.16.0.0/12" style="width:100%;">
@@ -176,32 +111,6 @@ To be clear: **this is an environment issue, not an NVKE bug.** The quickstart's
 - `nvkectl create cluster` prints a trace ID with each request, which suggests request tracing is wired through. I didn't check where the traces go; that's Post 2's job.
 - Run 3's first start was aborted about 30 s in. That was my mistake, not NVKE's. I cleaned up and restarted, so its `capd-up` may have been slightly warmer as a result.
 
-<!-- ============================================================
-GEMINI IMAGE PROMPT — generate this diagram and save to:
-/assets/images/llm-infrastructure/nvke-preview-quickstart-e1-timeline.jpeg
-
-PROMPT:
-Create a flat horizontal stacked bar chart on a dark navy background (#0d1117) with
-a subtle dot grid. Monospace labels, light gray/white text. No cartoons, no people,
-no 3D, no shadows.
-
-Three horizontal bars, one per row, labeled on the left:
-"run 1 (cold)", "run 2 (warm)", "run 3 (warm)".
-X axis: "seconds", ticks at 0, 300, 600, 900, 1200, 1500, 1800, 2000.
-Each bar is stacked left to right with these segments (seconds):
-  run 1: setup (clone+nvkectl+CAPNICo) 28 | capd-up 288 | tilt up 1313 | create->Provisioned 226 | Provisioned->Ready 31   (total 1886)
-  run 2: setup 10 | capd-up 147 | tilt up 185 | create->Provisioned 221 | Provisioned->Ready 25   (total 588)
-  run 3: setup 3 | capd-up 138 | tilt up 180 | create->Provisioned 221 | Provisioned->Ready 26   (total 568)
-Segment colors: setup = gray, capd-up = blue (#58a6ff), tilt up = teal (#2dd4bf),
-create->Provisioned = amber (#f0b429), Provisioned->Ready = green (#3fb950).
-Write the total in seconds at the right end of each bar.
-On run 1's teal segment, add a hatched overlay and a small label
-"includes ufw firewall stall (start not recorded)".
-Add a thin vertical bracket aligning the three amber segments, labeled
-"NVKE provisioning: 226 / 221 / 221 s".
-Legend at bottom in monospace. Title at top: "E1 — quickstart-local wall clock, 3 runs".
-============================================================ -->
-
 <figure style="max-width:900px;margin:2rem auto;text-align:center;">
   <img src="/assets/images/llm-infrastructure/nvke-preview-quickstart-e1-timeline.jpeg" alt="Stacked bar chart of the three quickstart runs: run 1 cold 1886 seconds dominated by a 1313-second Tilt stage that includes the firewall stall, runs 2 and 3 warm at 588 and 568 seconds; create-to-Provisioned is 226, 221 and 221 seconds in every run" style="width:100%;">
   <figcaption style="font-size:0.9rem;color:#888;">NVKE's part barely moved. Everything else was setup.</figcaption>
@@ -254,30 +163,6 @@ That's **99 s from cordon to delete**, with ±2 s of polling resolution. My scri
 
 If you run workloads with strict PDBs on NVKE, this is the behaviour to plan around. The docs say it plainly ("Schedule the delete when the customer's disruption policy allows it"), and the implementation matched.
 
-<!-- ============================================================
-GEMINI IMAGE PROMPT — generate this diagram and save to:
-/assets/images/llm-infrastructure/nvke-preview-quickstart-e2-pdb-drain.jpeg
-
-PROMPT:
-Create a flat horizontal timeline diagram on a dark navy background (#0d1117) with a
-subtle dot grid. Monospace labels, light gray/white text. No cartoons, no people,
-no 3D, no shadows.
-
-A single horizontal axis labeled "seconds after DELETE /api/nodes/<id>", ticks at
-0, 20, 40, 60, 80, 100, 120, and every tick has its number written under it.
-Markers on the axis:
-- t=0: blue (#58a6ff) diamond, label "DELETE -> HTTP 202"
-- t=4: teal (#2dd4bf) diamond, label "node cordoned"
-- t=103: green (#3fb950) diamond, label "PDB-protected pod force-deleted" written
-  ONCE, above the axis only. Do not repeat any label anywhere.
-A teal bracket spanning t=4 to t=103, labeled "99 s (±2 s polling)".
-A thin amber (#f0b429) dashed vertical line at t=104 (4 s + 100 s), labeled
-"documented rule: 100 s after evictions start".
-Above the axis, a small amber box: "PDB minAvailable: 1, replicas: 1 -> eviction can never succeed".
-Below the axis, small gray text: "cordon used as the start of evictions; true value is slightly under 99 s".
-Title at top: "E2 — PodDisruptionBudget drain: documented 100 s, measured 99 s".
-============================================================ -->
-
 <figure style="max-width:760px;margin:2rem auto;text-align:center;">
   <img src="/assets/images/llm-infrastructure/nvke-preview-quickstart-e2-pdb-drain.jpeg" alt="Timeline: DELETE node returns 202 at 0 seconds, node cordoned at 4 seconds, PDB-protected pod force-deleted at 103 seconds, 99 seconds after cordon, next to the documented 100-second rule" style="width:100%;">
   <figcaption style="font-size:0.9rem;color:#888;">Documented 100 seconds, measured 99.</figcaption>
@@ -314,41 +199,6 @@ The CycloneDX SBOMs list 168 components for the controller, 94 for `nvkectl` and
 I went through the image layer by layer. The first 13 layers (the base image) are identical. The last 5 differ, at the same sizes (one is 4,336 vs 4,337 bytes). Every layer that differs carries **build-time timestamps on the directories it creates** (`usr/local/bin/`, `opt/spiffe/bin/`, `licenses/`, `profiles/`) and on the `controller` binary itself (for example, `00:17:57` in A vs `00:21:57` in B). The files inside those directories are clamped to `1970-01-01`, and the image config's `created` field is pinned to the same value in both builds.
 
 The extracted `controller` binary is **byte-identical** across the two builds, as are the `LICENSE`/`NOTICE` files in the smallest differing layer. So the bytes that matter reproduce; the digests differ only because of tar metadata. The image-bound chart differs as a knock-on effect, because it embeds the image digest.
-
-<!-- ============================================================
-GEMINI IMAGE PROMPT — generate this diagram and save to:
-/assets/images/llm-infrastructure/nvke-preview-quickstart-e3-image-layers.jpeg
-
-PROMPT:
-Create a flat technical comparison diagram on a dark navy background (#0d1117) with a
-subtle dot grid. Monospace labels, light gray/white text. No cartoons, no people,
-no 3D, no shadows.
-
-Two vertical columns side by side, labeled at the top "build A" and "build B".
-Between them, a narrow column of comparison symbols.
-BOTTOM of each column: ONE single tall solid gray block (not individual bars),
-labeled inside in large text "layers 1-13" and below it "base image". Between the
-two gray blocks, one large green (#3fb950) "=" and the word "identical".
-Do not draw or number individual base layers.
-TOP of each column, stacked above the gray block: exactly five amber (#f0b429)
-outlined bars, with an amber "≠" between each pair. Label them from bottom (layer 14) to top (layer 18) with the
-directory each creates: "usr/local/bin/ + controller", "opt/spiffe/bin/", "profiles/",
-"licenses/", "licenses/".
-Next to the "usr/local/bin/ + controller" pair (layer 14) only, a one-line green
-callout: "controller binary sha256: identical".
-To the right of build B's layer 17 "licenses/" bar, with a thin amber leader line,
-placed in empty space so that it does not overlap any bar or any layer number, an
-amber callout with two lines:
-  "dir mtime = build time: 00:17:57 (A) vs 00:21:57 (B)"
-  "LICENSE, NOTICE inside: identical; layer 4,336 vs 4,337 bytes"
-A small gray note under the five amber layers: "every amber layer: directories
-stamped with build time, files clamped to 1970-01-01".
-To the right of the stacks, a simple vertical chain of three amber labels joined by
-single straight downward arrows (one arrow between each, no diagonal arrows):
-"layer digest ≠" -> "image digest ≠" -> "image-bound chart digest ≠".
-Below everything, a green row: "nvkectl binary: identical", "source chart .tgz: identical".
-Title at top: "E3 — two clean NVKR builds: what actually differs".
-============================================================ -->
 
 <figure style="max-width:900px;margin:2rem auto;text-align:center;">
   <img src="/assets/images/llm-infrastructure/nvke-preview-quickstart-e3-image-layers.jpeg" alt="Layer-by-layer comparison of two controller image builds: 13 identical base layers and 5 final layers that differ only by build-time directory and binary timestamps; the controller binary, nvkectl and the source chart are byte-identical" style="width:100%;">
