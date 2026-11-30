@@ -30,7 +30,7 @@ All scripts, run data and the full results are in [gpu-labs/nvke-preview-quickst
 
 ## What NVKE and NVKR Are (and Aren't)
 
-**NVKE is a management plane.** You run it in a management cluster, and it provisions isolated bare-metal GPU Kubernetes clusters (NVIDIA calls them workload clusters). Each one gets its own control plane, its own etcd and its own node pools. You request clusters through a REST API or the `nvkectl` CLI; NVKE asks for machines through CAPNICo (a Cluster API provider for NICo), NICo provisions the machines, and they join as nodes running `nvke-agent`. Nodes attest through SPIFFE/SPIRE using their TPM before they get join credentials. In the preview, NICo is the supported infrastructure provider.
+**NVKE is a management plane.** You run it in a management cluster, and it provisions isolated bare-metal GPU Kubernetes clusters (NVIDIA calls them workload clusters). Each one gets its own control plane, its own etcd and its own node pools. You request clusters through a REST API or the `nvkectl` CLI; NVKE asks for machines through CAPNICo (a Cluster API provider for NICo), NICo provisions the machines, and they join as nodes running `nvke-agent`. Nodes attest through SPIFFE/SPIRE using their TPM before they get join credentials. In the preview, NICo is the default infrastructure provider; the preview-status page says LaunchLayer is also supported once a deployment enables it (in my runs, `nvkectl get providers` listed it as `NOT-INSTALLED`).
 
 **NVKE is not a GPU operator or a device plugin.** I've seen it described that way, but NVIDIA's README and docs are clear: the accelerated runtime inside each workload cluster (GPU Operator, Network Operator, DRA and friends) comes from a separate project, **AICR** (NVIDIA AI Cluster Runtime). GPU fault detection is another separate project, **NVSentinel**, which detects faults on a node and asks NVKE to remediate.
 
@@ -96,11 +96,13 @@ mock-NICo itself was fine: from the host, the same endpoint returned `{"status":
 The fix, logged in `fixes.tsv`:
 
 ```bash
-ufw allow in from 172.16.0.0/12   # Docker/kind bridges only; nothing new exposed publicly
+ufw allow in from 172.16.0.0/12   # what I ran: broad, see below
 tilt trigger capnico-credentials
 ```
 
 The controller went green 46 seconds later. Runs 2 and 3 needed no fixes.
+
+That rule is broader than it needs to be, and I should be precise about it. `172.16.0.0/12` is the whole 172.16–172.31 private range, not just the Docker and kind bridges, and it opens every port. It exposes nothing to the public internet, but on a cloud VM attached to a private network it would also admit other hosts in that range. A tighter rule would allow only the kind network (`172.18.0.0/16` here; the probe's gateway was `172.18.0.1`) on mock-NICo's port, for example `ufw allow in from 172.18.0.0/16 to any port 18080 proto tcp`. **I didn't test that narrower rule**, and other host-side services in the quickstart (the BGP peer, the registry mirrors) may need their own rules, so check `docker network inspect kind` and the quickstart's port list before relying on it.
 
 To be clear: **this is an environment issue, not an NVKE bug.** The quickstart's prerequisites cover free ports, the `tpm_vtpm_proxy` kernel module, inotify limits and outbound internet access, but they don't mention host firewalls. If your cloud image ships a default-deny firewall, you'll probably hit the same thing. Rafay's write-up hints at it too: its setup adds firewall rules accepting traffic from the Docker bridges (`docker0`, `br-+`) up front, without calling it out as a problem. A one-line note in the quickstart's prerequisites would save the next person some time.
 
@@ -198,7 +200,7 @@ The CycloneDX SBOMs list 168 components for the controller, 94 for `nvkectl` and
 
 I went through the image layer by layer. The first 13 layers (the base image) are identical. The last 5 differ, at the same sizes (one is 4,336 vs 4,337 bytes). Every layer that differs carries **build-time timestamps on the directories it creates** (`usr/local/bin/`, `opt/spiffe/bin/`, `licenses/`, `profiles/`) and on the `controller` binary itself (for example, `00:17:57` in A vs `00:21:57` in B). The files inside those directories are clamped to `1970-01-01`, and the image config's `created` field is pinned to the same value in both builds.
 
-The extracted `controller` binary is **byte-identical** across the two builds, as are the `LICENSE`/`NOTICE` files in the smallest differing layer. So the bytes that matter reproduce; the digests differ only because of tar metadata. The image-bound chart differs as a knock-on effect, because it embeds the image digest.
+The extracted `controller` binary is **byte-identical** across the two builds, as are the `LICENSE`/`NOTICE` files in the smallest differing layer. So the payloads I compared reproduce, and the digest difference traces to archive metadata, principally directory timestamps. I didn't compare every file in every layer, so this isn't proof that the whole image is identical apart from timestamps. The image-bound chart differs as a knock-on effect, because it embeds the image digest.
 
 <figure style="max-width:900px;margin:2rem auto;text-align:center;">
   <img src="/assets/images/llm-infrastructure/nvke-preview-quickstart-e3-image-layers.jpeg" alt="Layer-by-layer comparison of two controller image builds: 13 identical base layers and 5 final layers that differ only by build-time directory and binary timestamps; the controller binary, nvkectl and the source chart are byte-identical" style="width:100%;">
@@ -240,7 +242,7 @@ Both misses are in E1, and both are about the environment rather than NVKE.
 
 ## Where the Docs and the Code Disagree
 
-Nothing here blocks anything, but a reader comparing pages will notice these:
+Nothing here blocks anything, but a reader comparing pages will notice these. All of them are against the pinned commits (NVKE `9b78436`, NVKR `30c7e9e`); preview docs change quickly, so check current `main` before quoting them:
 
 1. **Kubernetes 1.36.3 vs 1.36.4.** `supported-platforms.md` pins supported Kubernetes at 1.36.3. The quickstart builds and runs 1.36.4, and the nodes report `v1.36.4`. This is deliberate, and NVIDIA explains why in `cli/examples/nico-mock-cluster.yaml`: the version *"Matches the node image `make capd-up` builds … not the version the real-site examples use. Change this value and CAPD_KINDEST_NODE_TAG together."* It's still worth a line on the supported-platforms page.
 2. **Go 1.27.2 vs 1.27.4.** NVKE's `supported-platforms.md` says NVKR pins Go 1.27.2 in `.go-version`. At NVKR commit `30c7e9e`, NVKR's `.go-version` says 1.27.4.
