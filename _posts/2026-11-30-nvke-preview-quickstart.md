@@ -268,7 +268,7 @@ If you're evaluating NVKE to run a managed GPU Kubernetes service, this is what 
 
 1. **Budget setup separately from provisioning.** Cold start was dominated by image pulls, builds and (in run 1) the firewall stall. Once those were warm, create → `Provisioned` was 221–226 s in every run. If you're timing NVKE, time those two things separately.
 2. **The disruption contract is finite.** A PodDisruptionBudget that can never be satisfied does not block a node deletion forever: the pod was force-deleted 99 s after cordon, against a documented 100 s. If you run NVKE for tenants, that window is part of what you're promising them, and it belongs in your maintenance policy, not just in the code.
-3. **Auto mode marks; something else has to act.** Outdated nodes got the `NeedsRecycle` condition within 10 s and were then left alone for 15 minutes, as documented. You need a process or a break-fix system (NVSentinel, or your own) that watches that condition and replaces nodes.
+3. **Auto mode marks; something else has to act.** The outdated worker got the `NeedsRecycle` condition within 10 s and was then left alone for 15 minutes, as documented. You need a process or a break-fix system (NVSentinel, or your own) that watches that condition and replaces nodes.
 4. **Some control-plane changes may wait for a human.** In one unplanned observation, an etcd-encryption rollout on a single-control-plane cluster with recycling off sat in `Updating` for over 10 minutes; the docs say such replacements "wait for you". I didn't test this further, but it's worth knowing before you put security changes into a maintenance window.
 5. **Artifact identity isn't binary identity.** Two clean NVKR builds produced the same `nvkectl` and the same controller binary, but different controller image digests. If your promotion or verification policy pins image digests, a local rebuild won't match; that's what the hosted pipeline's signed releases are for (not tested here).
 6. **The management plane is its own dependency.** It's a Kubernetes cluster that provisions and operates the others. At the pinned commit, NVIDIA's preview-status page says it doesn't manage itself (no self-upgrade, scaling or node replacement), and that there's no management-plane upgrade procedure and no backup or restore procedure; the advice is to keep the bootstrap kubeconfig and etcd encryption key in secure storage. In the quickstart it's a single kind cluster, so I didn't test its availability or recovery at all. That deserves its own evaluation, separate from workload-cluster behaviour.
@@ -296,7 +296,7 @@ So read the results as "the preview's API and orchestration logic behaved as doc
 
 NVKE's local preview is a good way to evaluate its management-plane API, validation and workload-cluster orchestration without GPU hardware. Across three runs the quickstart was repeatable once a host-firewall issue (environmental, not NVKE's) was fixed, and every day-2 behaviour I tested matched the documentation wherever the docs make a claim (two details, the pod-CIDR headroom and an accepted version downgrade, go beyond what the docs say).
 
-The interesting findings are in the operational details: a finite PDB window, auto mode that marks but never acts, a control-plane change that waited for a human, and image digests that differ even when the binaries don't. None of that says anything about real bare-metal provisioning, attestation, networking or GPU workloads, and NVIDIA itself says the preview isn't for production.
+The interesting findings are in the operational details: a finite PDB window, auto mode that marks but never acts, a control-plane change that sat in `Updating` for over 10 minutes, and image digests that differ even when the binaries don't. None of that says anything about real bare-metal provisioning, attestation, networking or GPU workloads, and NVIDIA itself says the preview isn't for production.
 
 My conclusion: NVKE is worth evaluating as a management-plane architecture, and the preview behaves the way its docs say it does. Before anyone builds a production service on it, the questions that matter most are the ones this setup can't answer, starting with how the management plane itself is upgraded and recovered.
 
@@ -304,7 +304,7 @@ My conclusion: NVKE is worth evaluating as a management-plane architecture, and 
 
 ## Next: Observability (Post 2)
 
-Post 2 is about telemetry. NVKE's management plane emits metrics and traces (that trace ID printed by `nvkectl create cluster` is a hint), and the next question is how to get them into a vendor-neutral OpenTelemetry pipeline you control, and what you can and can't correlate once they're there. That's a separate run with its own pre-registered predictions, and I'll report the misses there too.
+Post 2 is about telemetry. NVKE's observability docs describe metrics and traces from the management plane (the trace ID that `nvkectl create cluster` prints is a hint), and the next question is how to get them into a vendor-neutral OpenTelemetry pipeline you control, and what you can and can't correlate once they're there. That's a separate run with its own pre-registered predictions, and I'll report the misses there too.
 
 ---
 
