@@ -1,5 +1,29 @@
 # kraghavan.github.io — working rules
 
+## Post front matter
+Every post needs the full front matter block, matching every existing post in
+`_posts/` — a draft handed off without this will render with no theme chrome
+at all (sidebar, author profile, TOC, header) even though it builds without
+error:
+```yaml
+layout: single                        # NOT `post` — see below
+title: "..."
+date: YYYY-MM-DD
+categories: [llm-infrastructure, inference]   # bracketed array, not a bare string
+tags: [...]
+series: "LLM Inference from First Principles"  # or the applicable series; ask if unclear
+series_part: N                        # check the highest existing series_part first
+toc: true
+toc_label: "On this page"
+toc_sticky: true
+excerpt: >
+  ...
+```
+`layout: post` is a trap: this repo has (had) a leftover, unused
+`_layouts/post.html` from early scaffolding that silently renders with none
+of the theme's chrome instead of erroring. If it reappears, delete it again —
+nothing in this repo should ever use `layout: post`.
+
 ## Git workflow (non-negotiable)
 - Never work loose on `main`. Before touching any file, check the current
   branch; if on `main`, create/checkout a `post/<slug>` branch first.
