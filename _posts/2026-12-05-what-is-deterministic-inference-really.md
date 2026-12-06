@@ -54,8 +54,9 @@ So the sampling is now deterministic. Given a fixed set of logits, greedy decodi
 
 No. We made the *selection* deterministic. We did nothing about the *logits themselves*. And it turns out the logits are where the instability lives.
 
-> **[DIAGRAM 1: the generation step, split into two halves]**
-> *Gemini image prompt:* "Clean technical diagram, light background. Left box labeled 'MODEL FORWARD PASS → logits (one score per token)'. Arrow to right box labeled 'SAMPLING → pick a token'. A small dial on the right box labeled 'temperature'. A red bracket around the LEFT box with the caption 'temperature=0 does nothing here'. Minimal, engineering-blog style, thin lines, one accent color."
+<figure style="max-width:900px;margin:2rem auto;text-align:center;">
+  <img src="/assets/images/deterministic-inference/diagram1-temperature-sampling.jpeg" alt="The generation step split into two halves: MODEL FORWARD PASS producing logits, then SAMPLING picking a token with a temperature dial. A red bracket around the forward-pass box reads temperature=0 does nothing here" style="width:100%;">
+</figure>
 
 ---
 
@@ -109,8 +110,9 @@ Three legitimate orderings of the **same numbers**, and they disagree by over a 
 
 **The takeaway:** the order of summation changes the result, and the gap between the top two tokens is often far smaller than that change.
 
-> **[DIAGRAM 2: reduction order]**
-> *Gemini image prompt:* "Diagram showing the same set of 8 numbers being summed two ways: left as a left-to-right chain, right as a balanced binary tree (pairwise). Both end in a box, and the two result boxes show slightly different final digits highlighted in red. Light background, thin lines, one accent color, engineering-blog style."
+<figure style="max-width:900px;margin:2rem auto;text-align:center;">
+  <img src="/assets/images/deterministic-inference/diagram2-reduction-order.jpeg" alt="The same eight numbers summed two ways: a left-to-right chain versus a balanced binary tree (pairwise). Both totals are close but differ in the final digits, highlighted in red" style="width:100%;">
+</figure>
 
 ---
 
@@ -149,8 +151,9 @@ Put the pieces together and you get the real mechanism:
 
 The nondeterminism isn't randomness. **It's a dependency on who else was hitting the server at the same time as you** — which is invisible to you and changes constantly. This is also why it isn't a GPU-only problem: He notes that CPU- and TPU-served endpoints have the same batch-dependence.
 
-> **[DIAGRAM 3: the batch mechanism — this is the key visual]**
-> *Gemini image prompt:* "Two panels, light background. Panel A: a single request card labeled 'your prompt' entering a GPU, batch size = 1, output logit box reads 4.0000. Panel B: the same 'your prompt' card bundled with 7 other request cards into a batch of 8 entering the same GPU, output logit box reads 4.0001, highlighted in red. Caption under both: 'same prompt, same model, same temperature=0'. Thin lines, one accent color, engineering-blog style."
+<figure style="max-width:900px;margin:2rem auto;text-align:center;">
+  <img src="/assets/images/deterministic-inference/diagram3-batch-mechanism.jpeg" alt="Two panels: the same prompt entering a GPU alone (batch size 1, logit 4.0000) versus bundled with seven other requests (batch size 8, logit 4.0001, highlighted in red) — same prompt, same model, same temperature=0" style="width:100%;">
+</figure>
 
 ---
 
@@ -252,8 +255,10 @@ This is the part you should run yourself before trusting any number. Here's the 
 | flag OFF | 5079.7 | 1.00× |
 | flag ON | 3077.6 | 0.61× |
 
-![Batch-invariance experiment results: default kernels diverge from batch size 2 onward, batch-invariant kernels stay identical across all tested batch sizes; throughput drops 39.4% with the flag on](/assets/images/deterministic-inference/diagram4-batch-invariance-results.png)
-*Measured on Qwen/Qwen3-1.7B, 1x NVIDIA A10, vLLM 0.34.0.*
+<figure style="max-width:900px;margin:2rem auto;text-align:center;">
+  <img src="/assets/images/deterministic-inference/diagram4-batch-invariance-results.png" alt="Batch-invariance experiment results: default kernels diverge from batch size 2 onward, batch-invariant kernels stay identical across all tested batch sizes; throughput drops 39.4% with the flag on" style="width:100%;">
+  <figcaption style="font-size:0.85rem;color:#888;margin-top:0.5rem;">Measured on Qwen/Qwen3-1.7B, 1x NVIDIA A10, vLLM 0.34.0.</figcaption>
+</figure>
 
 ---
 
