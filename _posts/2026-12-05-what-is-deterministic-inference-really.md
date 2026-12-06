@@ -134,7 +134,7 @@ Here's the actual culprit. Your request does not run alone.
 
 An inference server is a throughput machine. To keep the GPU busy it **batches**: it grabs every request that's in flight at that instant and runs them together in one forward pass. The number of requests in that batch — and how long each one is — depends entirely on **how much traffic the server is handling at that millisecond.**
 
-And here's the part that breaks everything: a GPU kernel picks *how to split up its work* based on the shape of the batch. Different batch size → different tiling, different reduction strategy → different summation order → different rounding → slightly different logits.
+And here's the part that breaks everything: a GPU kernel picks *how to split up its work* based on the shape of the batch. Different batch size, different tiling, different reduction strategy, different summation order, different rounding, slightly different logits.
 
 A kernel is **batch-invariant** if it returns the *same result for your request regardless of what else is in the batch.* Most production kernels are **not** batch-invariant. They're tuned to go fast for whatever shape they're handed, and "go fast" means "reduce in whatever order is most efficient for this batch."
 

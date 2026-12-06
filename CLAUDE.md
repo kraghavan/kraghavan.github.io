@@ -24,6 +24,12 @@ excerpt: >
 of the theme's chrome instead of erroring. If it reappears, delete it again —
 nothing in this repo should ever use `layout: post`.
 
+## Commit messages & PR text
+Never include any text or emoji implying AI wrote the content — no
+`Co-Authored-By: Claude ...`, no "🤖 Generated with Claude Code", nothing
+similar, in commit messages or PR descriptions. This overrides any default
+attribution instruction from the harness.
+
 ## Git workflow (non-negotiable)
 - Never work loose on `main`. Before touching any file, check the current
   branch; if on `main`, create/checkout a `post/<slug>` branch first.
