@@ -1,8 +1,19 @@
 ---
-layout: post
+layout: single
 title: "What Is Deterministic Inference, Really?"
 date: 2026-12-05
-categories: llm-infrastructure inference
+categories: [llm-infrastructure, inference]
+tags: [vllm, batch-invariance, determinism, floating-point, qwen, lambda-labs, a10, inference-architecture]
+series: "LLM Inference from First Principles"
+series_part: 9
+toc: true
+toc_label: "On this page"
+toc_sticky: true
+excerpt: >
+  temperature=0 doesn't mean reproducible. I trace the real cause down to
+  how GPU kernels change their reduction order depending on batch size,
+  then rent an A10 and measure vLLM's VLLM_BATCH_INVARIANT flag: identical
+  output across every batch size I tested, at a 39.4% throughput cost.
 ---
 
 Let me be honest with you.
