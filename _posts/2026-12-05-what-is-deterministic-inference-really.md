@@ -180,7 +180,7 @@ Same inputs. Only the summation order changed. The chosen token changed.
 
 Two tokens whose true scores are essentially tied. Sum each token's ~1000 contributions left-to-right and token **A** wins. Sum the exact same contributions right-to-left and token **B** wins. Nothing changed but the order of addition — which, on a real server, is exactly what the batch size changes for you, without asking.
 
-The full script (`determinism_demo.py`) is three short functions: non-associativity, reduction-order spread, and this argmax flip. [Link it to your repo / gist.]
+The full script ([`determinism_demo.py`](https://github.com/kraghavan/gpu-labs/blob/main/deterministic-inference/scripts/determinism_demo.py)) is three short functions: non-associativity, reduction-order spread, and this argmax flip.
 
 **Measured, not claimed:** everything in sections 4 and 8 is output from that script on a CPU. The server-scale numbers in the next sections are a mix of vendor documentation and an experiment I ran — and I'll mark which is which.
 
@@ -236,7 +236,7 @@ This is the part you should run yourself before trusting any number. Here's the 
 - **Flag on:** the target's output is **identical across every batch size**, bit-for-bit.
 - **Cost:** throughput with the flag on is **lower** — batch-invariant kernels give up the per-batch tuning that makes the default path fast. I won't guess a percentage; measure it.
 
-**Results (fill in after running):**
+**Results (measured):**
 
 | batch size | tokens identical to batch-1? (flag OFF) | identical? (flag ON) |
 |---|---|---|
@@ -300,7 +300,9 @@ Once you can see the batch hiding behind the "randomness," `temperature=0` stops
 
 ---
 
-*Karthika Raghavan is a software engineer in Vancouver, BC, writing about distributed systems, LLM infrastructure, and observability. Experiments here were run on [CPU for the floating-point demos / your rented GPU for the vLLM run]. [GitHub] · [LinkedIn]*
+*Experiments run on CPU (floating-point demos, numpy 2.5.3) and Lambda Cloud, 1x A10 (24GB PCIe), vLLM 0.34.0, Qwen3-1.7B. Scripts and raw results in [gpu-labs/deterministic-inference](https://github.com/kraghavan/gpu-labs/tree/main/deterministic-inference). Platform engineer with 11+ years in distributed systems going deep on LLM serving infrastructure.*
+
+*[GitHub](https://github.com/kraghavan) · [LinkedIn](https://linkedin.com/in/karthikaraghavan)*
 
 ---
 
