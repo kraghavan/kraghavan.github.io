@@ -33,7 +33,7 @@ Strap in.
 
 Two words get tangled together here, so let's separate them up front.
 
-- **Deterministic**: the same input always produces the exact same output. Bit-for-bit. Run it a thousand times, get one answer.
+- **Deterministic**: for a fixed model, software stack, and hardware, the same input always produces the exact same output. Bit-for-bit. Run it a thousand times on that same stack, get one answer. (Change the GPU, the driver, or the engine version, and all bets are off again — more on that in section 12.)
 - **Random**: the output is drawn from a distribution. Run it a thousand times, get a spread.
 
 People assume these are opposites — that if you remove the randomness, you're left with determinism. You aren't. You can build a system with *zero intentional randomness* that is still *not deterministic*, because the determinism is being broken somewhere you weren't looking.
@@ -106,7 +106,7 @@ fsum        (float64): 2888419939.74...
 max spread among float32 orders: 1024.0
 ```
 
-Three legitimate orderings of the **same numbers**, and they disagree by over a thousand. That's the rounding budget we're working with. Remember our two candidate tokens were `0.0001` apart.
+Three legitimate orderings of the **same numbers**, and they disagree by over a thousand. That's a relative wobble of a few parts in ten million on a sum near 2.9 billion — not a number you can port straight over to a logit, which usually lives in the single digits. But the mechanism scales with whatever sum it's operating on: reduction order introduces rounding noise sized to the computation, not to some fixed constant. Remember our two candidate tokens were `0.0001` apart — the point isn't that this exact demo produces that exact gap, it's that a real logit gap can be smaller than the rounding noise its own sum produces.
 
 **The takeaway:** the order of summation changes the result, and the gap between the top two tokens is often far smaller than that change.
 
@@ -122,7 +122,7 @@ Here's where the popular explanation goes wrong, and where the Thinking Machines
 
 The folk wisdom is the **"concurrency + floating point" hypothesis**: GPUs run thousands of threads in parallel, threads finish in an unpredictable order, floating-point addition is non-associative, therefore results wobble run to run. It sounds airtight. It's mostly wrong.
 
-The catch is that the wobble requires threads to *add into the same accumulator in a racing order* — an **atomic add**. And as He points out, in a typical LLM forward pass there usually isn't a single atomic add present. The big operations — matrix multiplies, attention — are written to reduce in a **fixed** internal order. Run the same matmul twice on the same GPU with the same inputs and you get a **bitwise identical** result. The individual kernels are already run-to-run deterministic.
+The catch is that *this specific failure mode* requires threads to *add into the same accumulator in a racing order* — an **atomic add**. That's a prerequisite for the concurrency story, not for numerical nondeterminism in general (other mechanisms, different reduction strategies, different kernel choices, different communication paths, can also change the bits, which is exactly what's coming next). And as He points out, in a typical LLM forward pass there usually isn't a single atomic add present. The big operations — matrix multiplies, attention — are written to reduce in a **fixed** internal order. Run the same matmul twice on the same GPU with the same inputs and you get a **bitwise identical** result. The individual kernels are already run-to-run deterministic.
 
 So if the kernels are deterministic, why isn't the server?
 
@@ -136,7 +136,7 @@ Here's the actual culprit. Your request does not run alone.
 
 An inference server is a throughput machine. To keep the GPU busy it **batches**: it grabs every request that's in flight at that instant and runs them together in one forward pass. The number of requests in that batch — and how long each one is — depends entirely on **how much traffic the server is handling at that millisecond.**
 
-And here's the part that breaks everything: a GPU kernel picks *how to split up its work* based on the shape of the batch. Different batch size, different tiling, different reduction strategy, different summation order, different rounding, slightly different logits.
+And here's the part that breaks everything: a GPU kernel's *choice* of how to split up its work can depend on the shape of the batch. When that choice changes, so does the reduction order, the rounding, and potentially the logits — different tiling, different reduction strategy, different summation order, different rounding, slightly different logits. Not every batch-size change flips the kernel's strategy, and the strategies don't move in lockstep with batch size either (our own measured results in section 10 land on the same outcome at some batch sizes that differ at others) — but when it does flip, this is the chain that follows.
 
 A kernel is **batch-invariant** if it returns the *same result for your request regardless of what else is in the batch.* Most production kernels are **not** batch-invariant. They're tuned to go fast for whatever shape they're handed, and "go fast" means "reduce in whatever order is most efficient for this batch."
 
@@ -167,7 +167,7 @@ You don't have to make the *entire* stack batch-invariant. The Thinking Machines
 | **RMSNorm** (normalization) | rescales activations within each token | the reduction across the feature dimension can be parallelized differently per batch |
 | **Attention** | mixes information across tokens | reduces over the sequence *and* interacts with how the KV cache is chunked, which shifts with batch and sequence length |
 
-Make these three reduce the same way no matter the batch, and the whole forward pass becomes batch-invariant. That's the entire fix, conceptually.
+Make these three reduce the same way no matter the batch, and you've covered the main reduction-heavy operations in a (simplified) forward pass. That's the conceptual core of the fix — real implementations have more edge cases around it (custom all-reduce paths, LoRA, and other optimizations that can reintroduce nondeterminism if left alone — more in section 9).
 
 ---
 
@@ -223,15 +223,17 @@ This is the part you should run yourself before trusting any number. Here's the 
 
 - Model: `Qwen/Qwen3-1.7B` (small, open, on vLLM's validated list).
 - One **target prompt** whose next-token distribution has a near-tie (a couple of candidates worth checking first).
-- Decoding: `temperature=0`, fixed `max_tokens`.
+- Decoding: `temperature=0`, fixed `max_tokens` (200 for the stability test, 128 for the throughput test), `seed=0`.
 
 **Procedure**
 
 1. Generate the target prompt **alone** (batch of 1). Record the output token IDs.
-2. Generate the target prompt **bundled with filler prompts** so it rides in a larger batch. Record the target's output token IDs again.
+2. Generate the target prompt **bundled with filler prompts** (eight varied short technical questions, repeated/truncated to fill each batch) in a single `.generate()` call, so it rides in a larger batch. Record the target's output token IDs again.
 3. Repeat across batch sizes 1, 2, 4, 8, 16, 32.
 4. Do all of the above **twice**: once with `VLLM_BATCH_INVARIANT` unset, once with it set to `1`.
-5. Separately, measure **throughput** (tokens/sec on a fixed workload) with the flag off vs on.
+5. Separately, measure **throughput** (tokens/sec on a fixed 64-prompt workload) with the flag off vs on.
+
+**What this does and doesn't test:** this is static, offline batching — one process submits a list of prompts in one call, not a live server fielding independent requests from independent clients under fluctuating traffic. It isolates "does batch size change this kernel's output" cleanly, which is the mechanism this post is about, but it isn't the same experiment as hammering a running `vllm serve` endpoint with concurrent requests and watching one of them flip. That's a believable next step, not something this run claims to have shown.
 
 **Prediction** (what I expect — to be confirmed by your run, not asserted):
 
@@ -241,14 +243,14 @@ This is the part you should run yourself before trusting any number. Here's the 
 
 **Results (measured):**
 
-| batch size | tokens identical to batch-1? (flag OFF) | identical? (flag ON) |
-|---|---|---|
-| 1 | True | True |
-| 2 | False | True |
-| 4 | False | True |
-| 8 | False | True |
-| 16 | False | True |
-| 32 | False | True |
+| batch size | identical to batch-1? (flag OFF) | first-diff token index (flag OFF) | identical? (flag ON) |
+|---|---|---|---|
+| 1 | True | — | True |
+| 2 | False | 13 | True |
+| 4 | False | 90 | True |
+| 8 | False | 90 | True |
+| 16 | False | 13 | True |
+| 32 | False | 13 | True |
 
 | configuration | throughput (tok/s) | relative |
 |---|---|---|
@@ -259,6 +261,10 @@ This is the part you should run yourself before trusting any number. Here's the 
   <img src="/assets/images/deterministic-inference/diagram4-batch-invariance-results.png" alt="Batch-invariance experiment results: default kernels diverge from batch size 2 onward, batch-invariant kernels stay identical across all tested batch sizes; throughput drops 39.4% with the flag on" style="width:100%;">
   <figcaption style="font-size:0.85rem;color:#888;margin-top:0.5rem;">Measured on Qwen/Qwen3-1.7B, 1x NVIDIA A10, vLLM 0.34.0.</figcaption>
 </figure>
+
+Notice the first-diff index doesn't move monotonically with batch size (13, then 90, then back to 13) — that's the "not every batch-size change flips the kernel's strategy" point from section 6, measured instead of just claimed.
+
+**The honest limits of this run:** every cell above is a single trial, not an average — no repeated runs, so I can't report variance or "what fraction of runs diverge." Same for throughput: one run per configuration, on the one fixed 64-prompt workload in [`gpu_experiment.py`](https://github.com/kraghavan/gpu-labs/blob/main/deterministic-inference/scripts/gpu_experiment.py) — vLLM's own warmup (CUDA graph capture, kernel JIT) happens before the clock starts, but there's no separate discard-the-first-measurement step beyond that. And this is one target prompt, picked for a close top-2 race — it tells you the phenomenon is real and roughly what it costs, not how often it bites across a real prompt distribution. Treat the shape of the result (diverges vs. doesn't, a real throughput cost vs. none) as solid; treat 39.4% as "the cost was substantial on this workload," not a number that generalizes to yours.
 
 ---
 
