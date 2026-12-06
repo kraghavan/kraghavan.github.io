@@ -10,10 +10,11 @@ toc: true
 toc_label: "On this page"
 toc_sticky: true
 excerpt: >
-  temperature=0 doesn't mean reproducible. I trace the real cause down to
-  how GPU kernels change their reduction order depending on batch size,
-  then rent an A10 and measure vLLM's VLLM_BATCH_INVARIANT flag: identical
-  output across every batch size I tested, at a 39.4% throughput cost.
+  Setting temperature to zero is supposed to make a model's answers
+  repeatable. It doesn't. I trace the real reason down to something
+  stranger: the order a GPU adds numbers in shifts depending on how many
+  other requests it's juggling at once. Then I rent a GPU and test the fix
+  vLLM just shipped — it works, but it isn't free.
 ---
 
 Let me be honest with you.
