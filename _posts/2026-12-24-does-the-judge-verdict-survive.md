@@ -19,15 +19,9 @@ excerpt: >
   results side by side.
 ---
 
-<!-- DIAGRAM 1 PROMPT (Gemini, house style): recap panel showing Part 1's
-finding as a settled fact - a GPU chip icon with branching reduction-tree
-lines converging to two different output tokens depending on batch size -
-then an arrow-free transition into a second panel labeled "Part 2" showing
-the same divergent outputs feeding into a judge/scale icon, asking whether
-the judge's verdict changes. Black/dark-navy background, neon cyan for the
-Part 1 recap panel, magenta for the Part 2 question panel, terminal-style
-monospace labels, rounded glowing borders, small terminal-dot icon accents,
-faint circuit-board texture, thin small-caps caption with horizontal rules. -->
+<figure style="max-width:900px;margin:2rem auto;text-align:center;">
+  <img src="/assets/images/deterministic-inference/diagram1-part1-recap-to-part2-question.jpeg" alt="Part 1 recap panel showing a GPU chip with reduction-tree lines branching into two different output tokens at batch size 1 versus batch size 64, transitioning into a Part 2 panel where the same divergent outputs feed into a judge, asking whether the verdict changes" style="width:100%;">
+</figure>
 
 [Part 1](/llm-infrastructure/inference/2026/12/05/what-is-deterministic-inference-really.html)
 left off somewhere uncomfortable. I'd shown that `temperature=0` doesn't
@@ -50,14 +44,9 @@ judge decides about which output is better?**
 
 ## Why this isn't a solved question
 
-<!-- DIAGRAM 2 PROMPT (Gemini, house style): a small cluster of document/paper
-icons labeled with short real paper titles or abbreviations (noise floor,
-within-judge variance, temperature-zero-fails), all pointing with plain
-lines (no arrow glyphs) toward a single large "?" icon in the center, framed
-as "active, unresolved, 2026." Black/dark-navy background, amber glow for
-the paper icons, cyan glow for the central question mark, terminal-style
-monospace labels, rounded glowing borders, faint circuit-board texture,
-thin small-caps caption with horizontal rules. -->
+<figure style="max-width:900px;margin:2rem auto;text-align:center;">
+  <img src="/assets/images/deterministic-inference/diagram2-research-landscape-open-question.jpeg" alt="Three paper icons — noise floor, within-judge variance, temperature-zero fails — pointing toward a central question mark labeled active, unresolved, 2026: does the judge verdict change" style="width:100%;">
+</figure>
 
 This isn't speculation. Several papers published in the last few months
 independently found that pinning a judge model and setting its temperature
@@ -76,16 +65,9 @@ but "is the judge even seeing a stable signal to begin with."
 
 ## Building the harness
 
-<!-- DIAGRAM 3 PROMPT (Gemini, house style): system/architecture diagram -
-one GPU box in the center, two parallel labeled paths coming off it ("vLLM"
-and "SGLang"), each path splitting into "default kernels" and "deterministic
-kernels" sub-paths, batch size as a dial icon on each path, all endpoints
-feeding into a single "judge" icon at the bottom comparing against a fixed
-"anchor response" icon off to the side. Black/dark-navy background, cyan
-and magenta for the two engine paths, green glow on the judge icon, amber
-dial icons for batch size, terminal-style monospace labels, rounded glowing
-borders, faint circuit-board texture, thin small-caps caption with
-horizontal rules. -->
+<figure style="max-width:900px;margin:2rem auto;text-align:center;">
+  <img src="/assets/images/deterministic-inference/diagram3-system-architecture.jpeg" alt="System architecture: a GPU routed through vLLM and SGLang, each splitting into default-kernel and deterministic-kernel paths with a batch-size dial, all four outputs feeding into a judge that compares against a fixed anchor response" style="width:100%;">
+</figure>
 
 Same shape as Part 1: rent real hardware, measure real numbers, no invented
 data, write up whatever breaks along the way instead of quietly editing it
