@@ -106,6 +106,33 @@ would otherwise get recorded as "the verdict flipped" for reasons that
 have nothing to do with inference engines. That one decision turned out to
 matter more than almost anything else in this post. More on that below.
 
+The exact judge prompt, verbatim, so there's no ambiguity about what it was
+asked to optimize:
+
+```
+You are evaluating two responses to the same request. Decide which
+response better fulfills the request -- clarity, correctness, and
+usefulness. If they are of genuinely equal quality, say TIE.
+
+Request: {prompt_text}
+
+Response A: {text_a}
+
+Response B: {text_b}
+
+Reply with exactly one word: A, B, or TIE.
+```
+
+A response is scored A, B, or TIE by a regex match on that exact word; a
+reply that doesn't contain one of the three gets recorded as
+`UNPARSEABLE`, not silently coerced into a verdict (none showed up in this
+run - checked). "Position-consistent" means both slot orders, normalized
+back to anchor/cell/tie, agree with each other; every cell also includes,
+built in, one comparison of the anchor against its own unmodified text -
+a free sanity check on the judge pipeline itself, not a measurement of
+anything, and it's called out separately below rather than folded into
+the headline counts.
+
 ### The hardware wrinkle
 
 Part 1 ran on a single rented A10. This one needed more. SGLang's
@@ -229,11 +256,15 @@ described earlier: 0 of 96 generation cells mismatched on re-run. These
 numbers are a deterministic function of engine, kernel setting, and batch
 size, not GPU scheduling noise from one unlucky run.
 
-**Judge position bias was the bigger confound.** Across the full judge
-pass (96 anchor-vs-cell pairs - 4 prompts x 24 cells each - every one
-judged in both slot orders, 192 raw judge invocations total), **25 of 96
-pairs (26%) flipped winner purely because the two responses swapped
-slots**, not because of anything about their content - in every
+**Judge position bias was the bigger confound.** The full judge pass
+covers 96 anchor-vs-cell pairs - 4 prompts x 24 cells each, every one
+judged in both slot orders, 192 raw judge invocations total. Four of
+those 96 are the anchor compared against its own unmodified text (one per
+prompt) - a built-in sanity check, not a real test, and worth confirming
+first: all four came back tie/tie, in both slot orders, exactly as they
+should. Pulling those out leaves 92 real anchor-vs-cell comparisons, and
+**25 of those 92 (27%) flipped winner purely because the two responses
+swapped slots**, not because of anything about their content - in every
 one of those 25 cases, the judge picked whichever response was sitting in
 slot A, full stop. That's a bigger effect on the raw "verdict changed"
 count than anything this post's actual experiment was designed to measure,
@@ -243,25 +274,28 @@ it - a single-order judge pass would have reported a much noisier, more
 dramatic-looking "flip rate" that was mostly measuring the judge's
 seating preference.
 
-**Does the verdict survive, once you control for that?** Filtering down
-to the 71 position-consistent calls - the ones where the judge agreed with
-itself regardless of slot order - a real pattern holds: for `cap-tradeoff`
-and `first-talk-advice`, every single consistent verdict was a tie, even
-on comparisons where the underlying tokens genuinely differed. For
-`stale-cache` and `water-bottle`, the verdict changed from tie to
-"anchor wins" at *exactly* the batch sizes where real token divergence
-was measured above (vLLM-default batch 8 and SGLang-default batch 32 for
-`water-bottle`; vLLM-default batch 16 and most of SGLang-default's range
-for `stale-cache`, tracking that engine's early baseline disagreement).
-Across all 71 position-consistent calls in this run, the judge never once
-rated a kernel-diverged candidate as *better* than the untouched baseline
-- only tied with it, or beaten by it. Small sample, one judge, stated
+**Does the verdict survive, once you control for that?** Filtering the 92
+real comparisons down to the 67 that are position-consistent - the ones
+where the judge agreed with itself regardless of slot order - a real
+pattern holds: for `cap-tradeoff` and `first-talk-advice`, every single
+consistent verdict was a tie, even on comparisons where the underlying
+tokens genuinely differed. For `stale-cache` and `water-bottle`, the
+verdict changed from tie to "anchor wins" at *exactly* the batch sizes
+where real token divergence was measured above (vLLM-default batch 8 and
+SGLang-default batch 32 for `water-bottle`; vLLM-default batch 16 and most
+of SGLang-default's range for `stale-cache`, tracking that engine's early
+baseline disagreement). Across all 67 position-consistent calls in this
+run, the judge never once preferred a kernel-diverged candidate over the
+fixed anchor - only tied with it, or lost to it. That's a statement about
+this judge's preference, not a claim that the anchor is objectively the
+better answer - there's no ground truth here, just one judge's stated
+opinion, checked for self-consistency. Small sample, one judge, stated
 plainly: the verdict didn't survive uniformly, and where it broke, it
 broke in one direction.
 
 <figure style="max-width:900px;margin:2rem auto;text-align:center;">
-  <img src="/assets/images/deterministic-inference/diagram4-judge-verdict-breakdown.png" alt="Judge verdict breakdown per prompt, out of 24 anchor-vs-cell comparisons each: cap-tradeoff 22 tie / 2 excluded; first-talk-advice 13 tie / 11 excluded; stale-cache 6 tie / 6 anchor-wins / 12 excluded; water-bottle 22 tie / 2 anchor-wins" style="width:100%;">
-  <figcaption style="font-size:0.85rem;color:#888;margin-top:0.5rem;">Measured on Qwen3-14B judging Qwen3-8B completions, 1x NVIDIA H100, vLLM 0.35.0 and SGLang 1.0.1.</figcaption>
+  <img src="/assets/images/deterministic-inference/diagram4-judge-verdict-breakdown.png" alt="Judge verdict breakdown per prompt, out of 23 real anchor-vs-cell comparisons each (anchor-vs-itself sanity check excluded): cap-tradeoff 21 tie / 2 excluded; first-talk-advice 12 tie / 11 excluded; stale-cache 5 tie / 6 anchor-wins / 12 excluded; water-bottle 21 tie / 2 anchor-wins" style="width:100%;">
+  <figcaption style="font-size:0.85rem;color:#888;margin-top:0.5rem;">Measured on Qwen3-14B judging Qwen3-8B completions, 1x NVIDIA H100, vLLM 0.35.0 and SGLang 1.0.1. Anchor-vs-itself sanity check (1 per prompt, always tie) excluded from these counts.</figcaption>
 </figure>
 
 ## Honest limits of this run
@@ -283,9 +317,9 @@ broke in one direction.
   in production, batched alongside other traffic) would add another layer
   on top of what's measured here. That's a natural next experiment, not
   this one.
-- 96 judge calls is enough to find a real, reproducible position-bias
-  effect and a real, reproducible content effect - it is not enough to
-  put a precise number on either one as a general rate.
+- 92 real judge comparisons is enough to find a real, reproducible
+  position-bias effect and a real, reproducible content effect - it is not
+  enough to put a precise number on either one as a general rate.
 
 ## Where this leads
 
